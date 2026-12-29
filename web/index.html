@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ParkWise – Smart Car Parking Management System</title>
+  <meta name="description" content="Interactive browser demo of ParkWise – Smart Car Parking Management System built in C99 with an optional Python + SQLite REST backend.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Login Overlay -->
+  <div id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="brand-badge">PW</div>
+      <h1>ParkWise</h1>
+      <p class="subtitle">Smart Car Parking Management System</p>
+      <p class="demo-note">Static browser demo mirroring the C99 console app &amp; SQLite backend. Data persists locally in your browser.</p>
+
+      <div class="cred-box">
+        <span>Demo Admin Login</span>
+        <strong><code>admin</code> / <code>park123</code></strong>
+      </div>
+
+      <form id="login-form" autocomplete="off">
+        <label for="login-user">Username</label>
+        <input id="login-user" type="text" placeholder="admin" required>
+
+        <label for="login-pass">Password</label>
+        <input id="login-pass" type="password" placeholder="park123" required>
+
+        <div id="login-error" class="alert alert-error hidden" role="alert"></div>
+
+        <button id="login-btn" type="submit" class="btn btn-primary btn-block">Sign In</button>
+      </form>
+
+      <div class="login-footer">
+        <a href="https://github.com/Naitik-13/ParkWise" target="_blank" rel="noopener noreferrer">View C99 &amp; Backend Source on GitHub</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-badge brand-badge-sm">PW</div>
+        <div>
+          <div class="topbar-title">ParkWise</div>
+          <div class="topbar-sub">20-Slot Smart Parking Control Panel &middot; Demo Mode (localStorage)</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <a class="btn btn-ghost btn-sm" href="https://github.com/Naitik-13/ParkWise" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+        <button id="logout-btn" type="button" class="btn btn-outline btn-sm">Logout</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- KPI Summary -->
+      <section class="kpi-grid" aria-label="Parking Summary">
+        <article class="kpi-card">
+          <span class="kpi-label">Total Capacity</span>
+          <strong id="kpi-total" class="kpi-value">20</strong>
+          <span class="kpi-meta">14 Cars &middot; 6 Bikes</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Occupied Slots</span>
+          <strong id="kpi-occupied" class="kpi-value text-busy">0</strong>
+          <span id="kpi-occ-pct" class="kpi-meta">0.0% full</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Available Slots</span>
+          <strong id="kpi-available" class="kpi-value text-free">20</strong>
+          <span id="kpi-avail-meta" class="kpi-meta">Cars: 14 &middot; Bikes: 6</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Total Revenue</span>
+          <strong id="kpi-revenue" class="kpi-value">Rs. 0</strong>
+          <span id="kpi-checkouts" class="kpi-meta">0 completed checkouts</span>
+        </article>
+      </section>
+
+      <!-- Tabs -->
+      <nav class="tabs" aria-label="Main Menu">
+        <button type="button" class="tab-btn active" data-tab="map">Lot Map</button>
+        <button type="button" class="tab-btn" data-tab="park">Park Vehicle</button>
+        <button type="button" class="tab-btn" data-tab="search">Search &amp; Tickets</button>
+        <button type="button" class="tab-btn" data-tab="checkout">Checkout</button>
+        <button type="button" class="tab-btn" data-tab="history">History</button>
+        <button type="button" class="tab-btn" data-tab="report">Report</button>
+      </nav>
+
+      <!-- Toast / Banner -->
+      <div id="banner" class="alert hidden" role="status"></div>
+
+      <!-- TAB 1: Lot Map & Details -->
+      <section id="tab-map" class="tab-panel active">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Live Parking Lot Map</h2>
+              <p class="muted">Click a free slot to park or an occupied slot to view its ticket.</p>
+            </div>
+            <div class="legend">
+              <span class="legend-item"><span class="dot dot-free"></span>Free</span>
+              <span class="legend-item"><span class="dot dot-busy"></span>Occupied</span>
+            </div>
+          </div>
+
+          <h3 class="zone-title">Car Zone <span class="zone-rate">Slots 1–14 &middot; Rs. 30/hr</span></h3>
+          <div id="car-grid" class="slot-grid"></div>
+
+          <h3 class="zone-title">Bike Zone <span class="zone-rate">Slots 15–20 &middot; Rs. 15/hr</span></h3>
+          <div id="bike-grid" class="slot-grid"></div>
+        </div>
+
+        <div class="card">
+          <h2>Currently Occupied Slots</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Slot</th>
+                  <th>Ticket</th>
+                  <th>Type</th>
+                  <th>Reg No</th>
+                  <th>Owner</th>
+                  <th>Entry Time</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="occupied-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Park Vehicle -->
+      <section id="tab-park" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <h2>Park a Vehicle</h2>
+            <p class="muted">Nearest available slot in the matching zone is assigned automatically.</p>
+            <form id="park-form" autocomplete="off">
+              <label for="park-type">Vehicle Type</label>
+              <select id="park-type">
+                <option value="CAR">Car (Slots 1–14 &middot; Rs. 30/hour)</option>
+                <option value="BIKE">Bike (Slots 15–20 &middot; Rs. 15/hour)</option>
+              </select>
+
+              <label for="park-reg">Registration Number</label>
+              <input id="park-reg" type="text" maxlength="19" placeholder="e.g., MH12AB1234" required>
+              <small class="hint">Letters, digits, or <code>-</code> only (minimum 4 characters, no spaces).</small>
+
+              <label for="park-owner">Owner Name</label>
+              <input id="park-owner" type="text" maxlength="39" placeholder="e.g., Rahul Sharma" required>
+
+              <div id="park-error" class="alert alert-error hidden"></div>
+              <button type="submit" class="btn btn-primary btn-block">Assign Slot &amp; Generate Ticket</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Latest Ticket Preview</h2>
+            <div id="park-ticket-view" class="empty-state">Park a vehicle to generate its ticket here.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Search & Reprint Tickets -->
+      <section id="tab-search" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <h2>Search Vehicle / Reprint Ticket</h2>
+            <p class="muted">Enter a registration number (case-insensitive) or a ticket ID like <code>PW-1001</code>.</p>
+            <form id="search-form" autocomplete="off">
+              <label for="search-input">Registration Number or Ticket ID</label>
+              <input id="search-input" type="text" placeholder="e.g., mh12ab1234 or PW-1001" required>
+              <div id="search-error" class="alert alert-error hidden"></div>
+              <button type="submit" class="btn btn-primary btn-block">Find Vehicle / Ticket</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Search Result</h2>
+            <div id="search-result" class="empty-state">Search results and printable tickets appear here.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Checkout -->
+      <section id="tab-checkout" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <h2>Checkout &amp; Calculate Bill</h2>
+            <form id="checkout-form" autocomplete="off">
+              <label for="checkout-select">Pick Active Vehicle (optional)</label>
+              <select id="checkout-select">
+                <option value="">-- Choose a parked vehicle --</option>
+              </select>
+
+              <label for="checkout-reg">Registration Number</label>
+              <input id="checkout-reg" type="text" maxlength="19" placeholder="e.g., MH12AB1234" required>
+
+              <label for="checkout-mode">Billing Mode</label>
+              <select id="checkout-mode">
+                <option value="auto">Automatic (real elapsed time, rounded up, min 1 hr)</option>
+                <option value="manual">Manual hours (for testing / viva demo)</option>
+              </select>
+
+              <div id="manual-hours-wrap" class="hidden">
+                <label for="checkout-hours">Parked Hours (1–720)</label>
+                <input id="checkout-hours" type="number" min="1" max="720" value="2">
+              </div>
+
+              <div id="fare-preview" class="fare-preview hidden"></div>
+              <div id="checkout-error" class="alert alert-error hidden"></div>
+              <button type="submit" class="btn btn-primary btn-block">Complete Checkout &amp; Issue Receipt</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Checkout Receipt</h2>
+            <div id="receipt-view" class="empty-state">Complete a checkout to view the itemized receipt.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: History -->
+      <section id="tab-history" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Parking History</h2>
+              <p class="muted">All completed checkouts and collected charges.</p>
+            </div>
+            <div id="history-totals" class="badge-row"></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ticket</th>
+                  <th>Slot</th>
+                  <th>Type</th>
+                  <th>Reg No</th>
+                  <th>Owner</th>
+                  <th>Hrs</th>
+                  <th>Rate</th>
+                  <th>Charge</th>
+                  <th>Exit Time</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: Occupancy Report -->
+      <section id="tab-report" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Occupancy &amp; Revenue Report</h2>
+              <p id="report-timestamp" class="muted">Live snapshot of current lot usage and earnings.</p>
+            </div>
+            <div class="btn-group">
+              <button id="download-report-btn" type="button" class="btn btn-primary btn-sm">Download Report (.txt)</button>
+              <button id="reset-demo-btn" type="button" class="btn btn-outline-danger btn-sm">Reset Demo Data</button>
+            </div>
+          </div>
+
+          <div id="reset-confirm" class="alert alert-warn hidden">
+            <span>Clear all parked vehicles, history, and reset next ticket ID to <code>PW-1001</code>?</span>
+            <div class="btn-group">
+              <button id="confirm-reset-yes" type="button" class="btn btn-danger btn-sm">Yes, Reset</button>
+              <button id="confirm-reset-no" type="button" class="btn btn-outline btn-sm">Cancel</button>
+            </div>
+          </div>
+
+          <div id="report-bars" class="report-bars"></div>
+          <pre id="report-text" class="report-pre"></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        <strong>ParkWise</strong> &middot; Mandatory college project in pure ISO C99 (<code>include/</code> &amp; <code>src/</code>)
+        &middot; Optional Python + SQLite REST API (<code>backend/</code>)
+        &middot; Interactive demo uses browser <code>localStorage</code>.
+      </p>
+    </footer>
+  </div>
+
+  <!-- Ticket Modal -->
+  <div id="ticket-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Parking Ticket</h3>
+        <button id="modal-close" type="button" class="btn btn-ghost btn-sm" aria-label="Close">Close</button>
+      </div>
+      <div id="modal-body"></div>
+      <div class="modal-actions">
+        <button id="modal-checkout-btn" type="button" class="btn btn-primary btn-sm">Go to Checkout</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

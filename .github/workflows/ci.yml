@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test-c:
+    name: Build & Smoke Test C99 App
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile with strict ISO C99 flags
+        run: |
+          gcc -std=c99 -Wall -Wextra -Wpedantic -Werror -Iinclude \
+            src/main.c src/auth.c src/parking.c src/storage.c src/report.c src/utils.c \
+            -o parkwise
+
+      - name: Smoke test C99 app (login, park, checkout, report, persistence)
+        run: |
+          set -e
+          printf 'admin\npark123\n3\n1\nMH12AB1234\nRahul Sharma\n\n6\nMH12AB1234\n2\n3\n\n7\n\n8\n\n9\n' | ./parkwise | tee run.log
+          grep -q "PW-1001" run.log
+          grep -q "Rs. 90" run.log
+          grep -q "Report exported to data/occupancy_report.txt" run.log
+          test -f data/occupancy_report.txt
+          test -f data/history.txt
+          test -f data/meta.txt
+
+  test-backend:
+    name: Test Python Backend & SQLite DB
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit, API, DB constraint, and sync tests
+        run: python -m unittest backend.test_backend -v
