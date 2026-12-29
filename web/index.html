@@ -4,127 +4,257 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ParkWise – Smart Car Parking Management System</title>
-  <meta name="description" content="Interactive browser demo of ParkWise – Smart Car Parking Management System built in C99 with an optional Python + SQLite REST backend.">
-  <link rel="stylesheet" href="styles.css">
+  <meta name="description" content="ParkWise – Luxury interactive smart parking command center built alongside a pure ISO C99 console app and optional Python + SQLite REST API.">
+  <meta name="theme-color" content="#06090f">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
+  <!-- Ambient Background Layers -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="grid-overlay"></div>
+    <canvas id="particle-canvas"></canvas>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
   <!-- Login Overlay -->
-  <div id="login-screen" class="login-screen">
-    <div class="login-card">
-      <div class="brand-badge">PW</div>
-      <h1>ParkWise</h1>
+  <section id="login-screen" class="login-screen" aria-label="Admin Login">
+    <div class="login-card glass-panel">
+      <div class="login-emblem" aria-hidden="true">
+        <svg viewBox="0 0 88 88" class="emblem-svg">
+          <defs>
+            <linearGradient id="pwGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#3b82f6"/>
+              <stop offset="55%" stop-color="#14b8a6"/>
+              <stop offset="100%" stop-color="#f59e0b"/>
+            </linearGradient>
+          </defs>
+          <circle class="emblem-ring-outer" cx="44" cy="44" r="40" fill="none" stroke="url(#pwGrad)" stroke-width="1.5" stroke-dasharray="10 8"/>
+          <circle class="emblem-ring-inner" cx="44" cy="44" r="32" fill="rgba(15,23,42,0.75)" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+          <text x="44" y="51" text-anchor="middle" fill="#f8fafc" font-size="22" font-weight="800" letter-spacing="1.5">PW</text>
+        </svg>
+      </div>
+
+      <div class="status-pill login-pill">
+        <span class="pulse-dot"></span>
+        <span>Command Center Ready</span>
+      </div>
+
+      <h1 class="brand-heading">ParkWise</h1>
       <p class="subtitle">Smart Car Parking Management System</p>
-      <p class="demo-note">Static browser demo mirroring the C99 console app &amp; SQLite backend. Data persists locally in your browser.</p>
+      <p class="demo-note">Interactive browser demo mirroring the ISO C99 console app &amp; SQLite REST API. Records persist locally in your browser.</p>
 
       <div class="cred-box">
-        <span>Demo Admin Login</span>
-        <strong><code>admin</code> / <code>park123</code></strong>
+        <span class="cred-label">Demo Access</span>
+        <span class="cred-values"><code>admin</code> <span class="sep">/</span> <code>park123</code></span>
       </div>
 
       <form id="login-form" autocomplete="off">
-        <label for="login-user">Username</label>
-        <input id="login-user" type="text" placeholder="admin" required>
+        <div class="field">
+          <label for="login-user">Administrator Username</label>
+          <input id="login-user" type="text" placeholder="Enter username" required>
+        </div>
 
-        <label for="login-pass">Password</label>
-        <input id="login-pass" type="password" placeholder="park123" required>
+        <div class="field">
+          <label for="login-pass">Password</label>
+          <input id="login-pass" type="password" placeholder="Enter password" required>
+        </div>
 
-        <div id="login-error" class="alert alert-error hidden" role="alert"></div>
+        <div id="login-error" class="inline-alert alert-error hidden" role="alert"></div>
 
-        <button id="login-btn" type="submit" class="btn btn-primary btn-block">Sign In</button>
+        <button id="login-btn" type="submit" class="btn btn-shimmer btn-block">
+          <span>Unlock Command Center</span>
+          <svg viewBox="0 0 24 24" class="btn-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+          </svg>
+        </button>
       </form>
 
       <div class="login-footer">
-        <a href="https://github.com/Naitik-13/ParkWise" target="_blank" rel="noopener noreferrer">View C99 &amp; Backend Source on GitHub</a>
+        <a href="https://github.com/Naitik-13/ParkWise" target="_blank" rel="noopener noreferrer">
+          Explore C99 Source &amp; Backend API on GitHub
+        </a>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- Main App Shell -->
+  <!-- Main Command Center -->
   <div id="app-shell" class="app-shell hidden">
     <header class="topbar">
-      <div class="topbar-brand">
-        <div class="brand-badge brand-badge-sm">PW</div>
-        <div>
-          <div class="topbar-title">ParkWise</div>
-          <div class="topbar-sub">20-Slot Smart Parking Control Panel &middot; Demo Mode (localStorage)</div>
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <div class="brand-mark" aria-hidden="true">PW</div>
+          <div>
+            <div class="topbar-title-row">
+              <span class="topbar-title">ParkWise</span>
+              <span class="version-tag">C99 &middot; LIVE DEMO</span>
+            </div>
+            <div class="topbar-sub">Smart Garage Command Center &middot; 20 Dedicated Bays</div>
+          </div>
         </div>
-      </div>
 
-      <div class="topbar-actions">
-        <a class="btn btn-ghost btn-sm" href="https://github.com/Naitik-13/ParkWise" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
-        <button id="logout-btn" type="button" class="btn btn-outline btn-sm">Logout</button>
+        <div class="topbar-right">
+          <div class="live-clock" aria-label="Live System Time">
+            <span class="pulse-dot"></span>
+            <span id="live-clock-text">--:--:--</span>
+          </div>
+          <a class="btn btn-glass btn-sm" href="https://github.com/Naitik-13/ParkWise" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" class="btn-icon-sm" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/>
+            </svg>
+            <span>GitHub</span>
+          </a>
+          <button id="logout-btn" type="button" class="btn btn-outline btn-sm">Logout</button>
+        </div>
       </div>
     </header>
 
     <main class="container">
-      <!-- KPI Summary -->
-      <section class="kpi-grid" aria-label="Parking Summary">
-        <article class="kpi-card">
-          <span class="kpi-label">Total Capacity</span>
+      <!-- Operations Overview -->
+      <section class="overview-hero glass-panel reveal" style="--delay: 0.02s" aria-label="Parking operations overview">
+        <div class="overview-copy">
+          <div class="overview-eyebrow"><span class="pulse-dot"></span> FACILITY OPERATIONS</div>
+          <h1>Good <span id="overview-greeting">evening</span>, Admin<span class="accent-period">.</span></h1>
+          <p>Your parking floor at a glance. Track arrivals, keep every bay moving, and finish each visit with a clear receipt.</p>
+          <div class="overview-actions">
+            <button id="overview-park-btn" type="button" class="btn btn-shimmer btn-sm" data-dashboard-tab="park">
+              <span>Park a vehicle</span>
+              <svg viewBox="0 0 24 24" class="btn-icon-sm" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+              </svg>
+            </button>
+            <span class="overview-ready"><strong id="overview-ready-count">17</strong> bays ready for arrivals</span>
+          </div>
+        </div>
+
+        <div id="overview-map" class="overview-map" role="img" aria-label="Live facility map">
+          <div class="overview-map-head">
+            <div>
+              <span class="map-kicker">LIVE FACILITY MAP</span>
+              <span id="overview-map-summary" class="map-summary">Loading bay status…</span>
+            </div>
+            <span class="map-live"><span class="pulse-dot"></span> LIVE</span>
+          </div>
+
+          <div class="mini-zone">
+            <div class="mini-zone-head"><span>CAR ZONE</span><span>01—14 <i>·</i> Rs. 30 / hr</span></div>
+            <div id="overview-car-bays" class="mini-bay-grid mini-car-grid" aria-hidden="true"></div>
+          </div>
+
+          <div class="mini-aisle" aria-hidden="true"><span>ENTRY</span><span class="aisle-markings"></span><span class="aisle-arrow">→</span><span>EXIT</span></div>
+
+          <div class="mini-zone">
+            <div class="mini-zone-head"><span>BIKE ZONE</span><span>15—20 <i>·</i> Rs. 15 / hr</span></div>
+            <div id="overview-bike-bays" class="mini-bay-grid mini-bike-grid" aria-hidden="true"></div>
+          </div>
+
+          <div class="overview-map-foot">
+            <span><i class="map-key map-key-open"></i> Available</span>
+            <span><i class="map-key map-key-busy"></i> Occupied</span>
+            <span class="map-total">20 DEDICATED BAYS</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- KPI Strip -->
+      <section class="kpi-grid" aria-label="Live Metrics">
+        <article class="kpi-card glass-panel spotlight reveal" style="--delay: 0.04s">
+          <div class="kpi-top">
+            <span class="kpi-label">Total Capacity</span>
+            <span class="kpi-chip chip-blue">Bays</span>
+          </div>
           <strong id="kpi-total" class="kpi-value">20</strong>
-          <span class="kpi-meta">14 Cars &middot; 6 Bikes</span>
+          <span class="kpi-meta">14 Car Zone &middot; 6 Bike Zone</span>
         </article>
-        <article class="kpi-card">
-          <span class="kpi-label">Occupied Slots</span>
+
+        <article class="kpi-card glass-panel spotlight reveal" style="--delay: 0.1s">
+          <div class="kpi-top">
+            <span class="kpi-label">Occupied Bays</span>
+            <span class="kpi-chip chip-rose">Active</span>
+          </div>
           <strong id="kpi-occupied" class="kpi-value text-busy">0</strong>
-          <span id="kpi-occ-pct" class="kpi-meta">0.0% full</span>
+          <span id="kpi-occ-pct" class="kpi-meta">0.0% utilization</span>
         </article>
-        <article class="kpi-card">
-          <span class="kpi-label">Available Slots</span>
+
+        <article class="kpi-card glass-panel spotlight reveal" style="--delay: 0.16s">
+          <div class="kpi-top">
+            <span class="kpi-label">Available Bays</span>
+            <span class="kpi-chip chip-emerald">Open</span>
+          </div>
           <strong id="kpi-available" class="kpi-value text-free">20</strong>
           <span id="kpi-avail-meta" class="kpi-meta">Cars: 14 &middot; Bikes: 6</span>
         </article>
-        <article class="kpi-card">
-          <span class="kpi-label">Total Revenue</span>
-          <strong id="kpi-revenue" class="kpi-value">Rs. 0</strong>
+
+        <article class="kpi-card glass-panel spotlight reveal" style="--delay: 0.22s">
+          <div class="kpi-top">
+            <span class="kpi-label">Total Revenue</span>
+            <span class="kpi-chip chip-gold">INR</span>
+          </div>
+          <strong id="kpi-revenue" class="kpi-value text-gold">Rs. 0</strong>
           <span id="kpi-checkouts" class="kpi-meta">0 completed checkouts</span>
         </article>
       </section>
 
-      <!-- Tabs -->
-      <nav class="tabs" aria-label="Main Menu">
+      <!-- Sliding Pill Navigation -->
+      <nav class="tabs-shell glass-panel reveal" style="--delay: 0.26s" aria-label="Dashboard Navigation">
+        <div id="tab-indicator" class="tab-indicator" aria-hidden="true"></div>
         <button type="button" class="tab-btn active" data-tab="map">Lot Map</button>
         <button type="button" class="tab-btn" data-tab="park">Park Vehicle</button>
         <button type="button" class="tab-btn" data-tab="search">Search &amp; Tickets</button>
         <button type="button" class="tab-btn" data-tab="checkout">Checkout</button>
         <button type="button" class="tab-btn" data-tab="history">History</button>
-        <button type="button" class="tab-btn" data-tab="report">Report</button>
+        <button type="button" class="tab-btn" data-tab="report">Analytics</button>
       </nav>
 
-      <!-- Toast / Banner -->
-      <div id="banner" class="alert hidden" role="status"></div>
-
-      <!-- TAB 1: Lot Map & Details -->
+      <!-- TAB 1: Lot Map & Active Vehicles -->
       <section id="tab-map" class="tab-panel active">
-        <div class="card">
+        <div class="card glass-panel">
           <div class="card-header">
             <div>
-              <h2>Live Parking Lot Map</h2>
-              <p class="muted">Click a free slot to park or an occupied slot to view its ticket.</p>
+              <h2>Live Parking Floor</h2>
+              <p class="muted">Hover any bay for telemetry. Click an open bay to park or an occupied bay to inspect its ticket.</p>
             </div>
             <div class="legend">
-              <span class="legend-item"><span class="dot dot-free"></span>Free</span>
-              <span class="legend-item"><span class="dot dot-busy"></span>Occupied</span>
+              <span class="legend-item"><span class="legend-dot dot-free"></span>Available</span>
+              <span class="legend-item"><span class="legend-dot dot-busy"></span>Occupied</span>
             </div>
           </div>
 
-          <h3 class="zone-title">Car Zone <span class="zone-rate">Slots 1–14 &middot; Rs. 30/hr</span></h3>
+          <div class="zone-header">
+            <h3>Car Zone</h3>
+            <span class="zone-badge zone-car">Slots 01–14 &middot; Rs. 30 / hr</span>
+            <span id="car-zone-counter" class="zone-count">0 / 14 busy</span>
+          </div>
           <div id="car-grid" class="slot-grid"></div>
 
-          <h3 class="zone-title">Bike Zone <span class="zone-rate">Slots 15–20 &middot; Rs. 15/hr</span></h3>
+          <div class="zone-header">
+            <h3>Bike Zone</h3>
+            <span class="zone-badge zone-bike">Slots 15–20 &middot; Rs. 15 / hr</span>
+            <span id="bike-zone-counter" class="zone-count">0 / 6 busy</span>
+          </div>
           <div id="bike-grid" class="slot-grid"></div>
         </div>
 
-        <div class="card">
-          <h2>Currently Occupied Slots</h2>
+        <div class="card glass-panel">
+          <div class="card-header">
+            <div>
+              <h2>Currently Parked Vehicles</h2>
+              <p class="muted">Real-time ledger synced with browser storage.</p>
+            </div>
+            <span id="active-count-badge" class="stat-pill">0 active</span>
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Slot</th>
+                  <th>Bay</th>
                   <th>Ticket</th>
                   <th>Type</th>
-                  <th>Reg No</th>
+                  <th>Registration</th>
                   <th>Owner</th>
                   <th>Entry Time</th>
                   <th>Actions</th>
@@ -139,52 +269,77 @@
       <!-- TAB 2: Park Vehicle -->
       <section id="tab-park" class="tab-panel">
         <div class="two-col">
-          <div class="card">
+          <div class="card glass-panel">
             <h2>Park a Vehicle</h2>
-            <p class="muted">Nearest available slot in the matching zone is assigned automatically.</p>
+            <p class="muted">Smart allocation selects the nearest available bay inside the matching zone automatically.</p>
+
             <form id="park-form" autocomplete="off">
-              <label for="park-type">Vehicle Type</label>
-              <select id="park-type">
-                <option value="CAR">Car (Slots 1–14 &middot; Rs. 30/hour)</option>
-                <option value="BIKE">Bike (Slots 15–20 &middot; Rs. 15/hour)</option>
-              </select>
+              <div class="field">
+                <label for="park-type">Vehicle Zone</label>
+                <select id="park-type">
+                  <option value="CAR">Car Zone — Slots 01–14 (Rs. 30 / hour)</option>
+                  <option value="BIKE">Bike Zone — Slots 15–20 (Rs. 15 / hour)</option>
+                </select>
+              </div>
 
-              <label for="park-reg">Registration Number</label>
-              <input id="park-reg" type="text" maxlength="19" placeholder="e.g., MH12AB1234" required>
-              <small class="hint">Letters, digits, or <code>-</code> only (minimum 4 characters, no spaces).</small>
+              <div class="field">
+                <label for="park-reg">Registration Number</label>
+                <input id="park-reg" type="text" maxlength="19" placeholder="e.g., MH12AB1234" required>
+                <small class="hint">Auto-uppercased. Letters, digits, or <code>-</code> only (min 4 chars, no spaces).</small>
+              </div>
 
-              <label for="park-owner">Owner Name</label>
-              <input id="park-owner" type="text" maxlength="39" placeholder="e.g., Rahul Sharma" required>
+              <div class="field">
+                <label for="park-owner">Owner Full Name</label>
+                <input id="park-owner" type="text" maxlength="39" placeholder="e.g., Rahul Sharma" required>
+              </div>
 
-              <div id="park-error" class="alert alert-error hidden"></div>
-              <button type="submit" class="btn btn-primary btn-block">Assign Slot &amp; Generate Ticket</button>
+              <div id="park-error" class="inline-alert alert-error hidden"></div>
+
+              <button type="submit" class="btn btn-shimmer btn-block">
+                <span>Assign Bay &amp; Print Ticket</span>
+                <svg viewBox="0 0 24 24" class="btn-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
+                </svg>
+              </button>
             </form>
           </div>
 
-          <div class="card">
-            <h2>Latest Ticket Preview</h2>
-            <div id="park-ticket-view" class="empty-state">Park a vehicle to generate its ticket here.</div>
+          <div class="card glass-panel">
+            <h2>Thermal Ticket Preview</h2>
+            <p class="muted">Generated immediately on check-in with a unique sequential ticket code.</p>
+            <div id="park-ticket-view" class="empty-state">
+              <div class="empty-icon" aria-hidden="true">🎟</div>
+              <span>Park a vehicle to print its animated entry ticket.</span>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 3: Search & Reprint Tickets -->
+      <!-- TAB 3: Search & Tickets -->
       <section id="tab-search" class="tab-panel">
         <div class="two-col">
-          <div class="card">
-            <h2>Search Vehicle / Reprint Ticket</h2>
-            <p class="muted">Enter a registration number (case-insensitive) or a ticket ID like <code>PW-1001</code>.</p>
+          <div class="card glass-panel">
+            <h2>Search Vehicle &amp; Reprint Ticket</h2>
+            <p class="muted">Instant case-insensitive lookup by registration number or ticket ID (active or archived).</p>
+
             <form id="search-form" autocomplete="off">
-              <label for="search-input">Registration Number or Ticket ID</label>
-              <input id="search-input" type="text" placeholder="e.g., mh12ab1234 or PW-1001" required>
-              <div id="search-error" class="alert alert-error hidden"></div>
-              <button type="submit" class="btn btn-primary btn-block">Find Vehicle / Ticket</button>
+              <div class="field">
+                <label for="search-input">Registration Number or Ticket ID</label>
+                <input id="search-input" type="text" placeholder="e.g., mh12ab1234 or PW-1001" required>
+              </div>
+              <div id="search-error" class="inline-alert alert-error hidden"></div>
+              <button type="submit" class="btn btn-shimmer btn-block">
+                <span>Locate Vehicle / Ticket</span>
+              </button>
             </form>
           </div>
 
-          <div class="card">
-            <h2>Search Result</h2>
-            <div id="search-result" class="empty-state">Search results and printable tickets appear here.</div>
+          <div class="card glass-panel">
+            <h2>Lookup Result</h2>
+            <div id="search-result" class="empty-state">
+              <div class="empty-icon" aria-hidden="true">🔍</div>
+              <span>Matching vehicles and printable tickets appear here.</span>
+            </div>
           </div>
         </div>
       </section>
@@ -192,63 +347,85 @@
       <!-- TAB 4: Checkout -->
       <section id="tab-checkout" class="tab-panel">
         <div class="two-col">
-          <div class="card">
-            <h2>Checkout &amp; Calculate Bill</h2>
+          <div class="card glass-panel">
+            <h2>Checkout &amp; Billing</h2>
+            <p class="muted">Select an active vehicle or type its plate. Supports real elapsed ceiling billing or demo manual hours.</p>
+
             <form id="checkout-form" autocomplete="off">
-              <label for="checkout-select">Pick Active Vehicle (optional)</label>
-              <select id="checkout-select">
-                <option value="">-- Choose a parked vehicle --</option>
-              </select>
+              <div class="field">
+                <label for="checkout-select">Quick Pick Active Vehicle</label>
+                <select id="checkout-select">
+                  <option value="">-- Choose a parked vehicle --</option>
+                </select>
+              </div>
 
-              <label for="checkout-reg">Registration Number</label>
-              <input id="checkout-reg" type="text" maxlength="19" placeholder="e.g., MH12AB1234" required>
+              <div class="field">
+                <label for="checkout-reg">Registration Number</label>
+                <input id="checkout-reg" type="text" maxlength="19" placeholder="e.g., MH12AB1234" required>
+              </div>
 
-              <label for="checkout-mode">Billing Mode</label>
-              <select id="checkout-mode">
-                <option value="auto">Automatic (real elapsed time, rounded up, min 1 hr)</option>
-                <option value="manual">Manual hours (for testing / viva demo)</option>
-              </select>
+              <div class="field">
+                <label for="checkout-mode">Billing Mode</label>
+                <select id="checkout-mode">
+                  <option value="auto">Automatic (elapsed time, rounded up, min 1 hr)</option>
+                  <option value="manual">Manual hours (for classroom / viva demo)</option>
+                </select>
+              </div>
 
-              <div id="manual-hours-wrap" class="hidden">
+              <div id="manual-hours-wrap" class="field hidden">
                 <label for="checkout-hours">Parked Hours (1–720)</label>
                 <input id="checkout-hours" type="number" min="1" max="720" value="2">
               </div>
 
               <div id="fare-preview" class="fare-preview hidden"></div>
-              <div id="checkout-error" class="alert alert-error hidden"></div>
-              <button type="submit" class="btn btn-primary btn-block">Complete Checkout &amp; Issue Receipt</button>
+              <div id="checkout-error" class="inline-alert alert-error hidden"></div>
+
+              <button type="submit" class="btn btn-shimmer btn-block">
+                <span>Complete Checkout &amp; Issue Receipt</span>
+              </button>
             </form>
           </div>
 
-          <div class="card">
+          <div class="card glass-panel">
             <h2>Checkout Receipt</h2>
-            <div id="receipt-view" class="empty-state">Complete a checkout to view the itemized receipt.</div>
+            <p class="muted">Archived permanently to history while immediately releasing the bay.</p>
+            <div id="receipt-view" class="empty-state">
+              <div class="empty-icon" aria-hidden="true">🧾</div>
+              <span>Complete a checkout to print the itemized receipt.</span>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- TAB 5: History -->
       <section id="tab-history" class="tab-panel">
-        <div class="card">
+        <div class="card glass-panel">
           <div class="card-header">
             <div>
-              <h2>Parking History</h2>
-              <p class="muted">All completed checkouts and collected charges.</p>
+              <h2>Parking History Ledger</h2>
+              <p class="muted">All completed checkouts and collected fees.</p>
             </div>
             <div id="history-totals" class="badge-row"></div>
           </div>
+
+          <div class="filter-row" role="group" aria-label="Filter history by vehicle type">
+            <button type="button" class="filter-chip active" data-filter="ALL">All Vehicles</button>
+            <button type="button" class="filter-chip" data-filter="CAR">Cars Only</button>
+            <button type="button" class="filter-chip" data-filter="BIKE">Bikes Only</button>
+          </div>
+
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Ticket</th>
-                  <th>Slot</th>
+                  <th>Bay</th>
                   <th>Type</th>
-                  <th>Reg No</th>
+                  <th>Registration</th>
                   <th>Owner</th>
                   <th>Hrs</th>
                   <th>Rate</th>
-                  <th>Charge</th>
+                  <th>Total</th>
                   <th>Exit Time</th>
                 </tr>
               </thead>
@@ -258,21 +435,21 @@
         </div>
       </section>
 
-      <!-- TAB 6: Occupancy Report -->
+      <!-- TAB 6: Analytics & Report -->
       <section id="tab-report" class="tab-panel">
-        <div class="card">
+        <div class="card glass-panel">
           <div class="card-header">
             <div>
-              <h2>Occupancy &amp; Revenue Report</h2>
-              <p id="report-timestamp" class="muted">Live snapshot of current lot usage and earnings.</p>
+              <h2>Occupancy &amp; Revenue Analytics</h2>
+              <p id="report-timestamp" class="muted">Live telemetry snapshot matching the C99 exported report format.</p>
             </div>
             <div class="btn-group">
-              <button id="download-report-btn" type="button" class="btn btn-primary btn-sm">Download Report (.txt)</button>
-              <button id="reset-demo-btn" type="button" class="btn btn-outline-danger btn-sm">Reset Demo Data</button>
+              <button id="download-report-btn" type="button" class="btn btn-shimmer btn-sm">Download .txt Report</button>
+              <button id="reset-demo-btn" type="button" class="btn btn-outline-danger btn-sm">Reset Demo</button>
             </div>
           </div>
 
-          <div id="reset-confirm" class="alert alert-warn hidden">
+          <div id="reset-confirm" class="inline-alert alert-warn hidden">
             <span>Clear all parked vehicles, history, and reset next ticket ID to <code>PW-1001</code>?</span>
             <div class="btn-group">
               <button id="confirm-reset-yes" type="button" class="btn btn-danger btn-sm">Yes, Reset</button>
@@ -280,35 +457,57 @@
             </div>
           </div>
 
-          <div id="report-bars" class="report-bars"></div>
-          <pre id="report-text" class="report-pre"></pre>
+          <div class="analytics-grid">
+            <div class="gauge-card">
+              <svg viewBox="0 0 180 180" class="gauge-svg" aria-label="Overall occupancy gauge">
+                <defs>
+                  <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#3b82f6"/>
+                    <stop offset="55%" stop-color="#14b8a6"/>
+                    <stop offset="100%" stop-color="#f59e0b"/>
+                  </linearGradient>
+                </defs>
+                <circle class="gauge-track" cx="90" cy="90" r="72" fill="none" stroke-width="14"/>
+                <circle id="gauge-progress" class="gauge-progress" cx="90" cy="90" r="72" fill="none" stroke="url(#gaugeGrad)" stroke-width="14" stroke-linecap="round" stroke-dasharray="452.39" stroke-dashoffset="452.39" transform="rotate(-90 90 90)"/>
+              </svg>
+              <div class="gauge-center">
+                <strong id="gauge-pct">0.0%</strong>
+                <span>Occupancy</span>
+              </div>
+            </div>
+
+            <div class="bars-stack">
+              <div id="report-bars" class="report-bars"></div>
+              <pre id="report-text" class="report-pre"></pre>
+            </div>
+          </div>
         </div>
       </section>
     </main>
 
     <footer class="footer">
       <p>
-        <strong>ParkWise</strong> &middot; Mandatory college project in pure ISO C99 (<code>include/</code> &amp; <code>src/</code>)
+        <strong>ParkWise</strong> &middot; Mandatory ISO C99 project (<code>include/</code> &amp; <code>src/</code>)
         &middot; Optional Python + SQLite REST API (<code>backend/</code>)
-        &middot; Interactive demo uses browser <code>localStorage</code>.
+        &middot; Static demo persists in browser <code>localStorage</code>.
       </p>
     </footer>
   </div>
 
-  <!-- Ticket Modal -->
+  <!-- Animated Ticket Modal -->
   <div id="ticket-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-card">
+    <div class="modal-card glass-panel">
       <div class="modal-header">
-        <h3 id="modal-title">Parking Ticket</h3>
-        <button id="modal-close" type="button" class="btn btn-ghost btn-sm" aria-label="Close">Close</button>
+        <h3 id="modal-title">Bay Ticket Details</h3>
+        <button id="modal-close" type="button" class="btn btn-glass btn-sm" aria-label="Close modal">Close</button>
       </div>
       <div id="modal-body"></div>
       <div class="modal-actions">
-        <button id="modal-checkout-btn" type="button" class="btn btn-primary btn-sm">Go to Checkout</button>
+        <button id="modal-checkout-btn" type="button" class="btn btn-shimmer btn-sm">Proceed to Checkout</button>
       </div>
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
