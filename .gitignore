@@ -4,8 +4,15 @@ parkwise
 *.o
 *.out
 
-# Runtime data generated during testing
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Runtime data and SQLite databases
 data/*.txt
+data/*.db
+data/*.db-wal
+data/*.db-shm
 
 # IDE / OS files
 .vscode/
