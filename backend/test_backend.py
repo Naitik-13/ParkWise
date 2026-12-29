@@ -125,6 +125,142 @@ class ParkWiseBackendTests(unittest.TestCase):
         status, _ = self._login("admin", "park123")
         self.assertEqual(status, 423)
 
+    def test_customer_portal_accounts_and_private_records(self) -> None:
+        status, first = http_json(
+            self.base_url,
+            "POST",
+            "/api/auth/register",
+            {
+                "username": "First.Driver",
+                "password": "safe-demo-pass-1",
+                "full_name": "First Demo Driver",
+                "email": "first@example.test",
+                "phone": "000-111-2222",
+            },
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(first["username"], "first.driver")
+        self.assertEqual(first["role"], "customer")
+        first_token = first["token"]
+
+        status, identity = http_json(self.base_url, "GET", "/api/auth/me", token=first_token)
+        self.assertEqual(status, 200)
+        self.assertEqual(identity["role"], "customer")
+        self.assertEqual(identity["customer_id"], first["customer_id"])
+
+        status, profile = http_json(self.base_url, "GET", "/api/portal/profile", token=first_token)
+        self.assertEqual(status, 200)
+        self.assertEqual(profile["email"], "first@example.test")
+
+        status, updated = http_json(
+            self.base_url,
+            "POST",
+            "/api/portal/profile",
+            {"full_name": "First Updated Driver", "email": "first.updated@example.test", "phone": ""},
+            token=first_token,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(updated["full_name"], "First Updated Driver")
+
+        status, payment = http_json(
+            self.base_url,
+            "POST",
+            "/api/portal/payments",
+            {"amount_rupees": 90, "method": "UPI_DEMO", "description": "Sample parking ticket PW-1001"},
+            token=first_token,
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(payment["status"], "SIMULATED")
+        self.assertTrue(payment["reference_code"].startswith("DEMO-PAY-"))
+
+        status, policy = http_json(
+            self.base_url,
+            "POST",
+            "/api/portal/insurance",
+            {
+                "provider": "Demo Assurance",
+                "plan_name": "Sample Comprehensive",
+                "reg_no": "MH12AB1234",
+                "renewal_date": "2030-01-31",
+                "premium_rupees": 2400,
+            },
+            token=first_token,
+        )
+        self.assertEqual(status, 201)
+        self.assertTrue(policy["policy_number"].startswith("PW-INS-"))
+
+        status, second = http_json(
+            self.base_url,
+            "POST",
+            "/api/auth/register",
+            {
+                "username": "second.driver",
+                "password": "safe-demo-pass-2",
+                "full_name": "Second Demo Driver",
+                "email": "second@example.test",
+            },
+        )
+        self.assertEqual(status, 201)
+        second_token = second["token"]
+
+        status, payments = http_json(self.base_url, "GET", "/api/portal/payments", token=second_token)
+        self.assertEqual(status, 200)
+        self.assertEqual(payments["payments"], [])
+        status, policies = http_json(self.base_url, "GET", "/api/portal/insurance", token=second_token)
+        self.assertEqual(status, 200)
+        self.assertEqual(policies["policies"], [])
+
+        status, payments = http_json(self.base_url, "GET", "/api/portal/payments", token=first_token)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(payments["payments"]), 1)
+        status, policies = http_json(self.base_url, "GET", "/api/portal/insurance", token=first_token)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(policies["policies"]), 1)
+
+        # Customer accounts cannot access administrator parking or reporting data.
+        status, _ = http_json(self.base_url, "GET", "/api/slots", token=first_token)
+        self.assertEqual(status, 403)
+        status, _ = http_json(self.base_url, "GET", "/api/history", token=first_token)
+        self.assertEqual(status, 403)
+        admin_status, admin = self._login()
+        self.assertEqual(admin_status, 200)
+        status, _ = http_json(self.base_url, "GET", "/api/portal/profile", token=admin["token"])
+        self.assertEqual(status, 403)
+
+        # Records explicitly reject real payment methods and invalid amounts.
+        status, _ = http_json(
+            self.base_url,
+            "POST",
+            "/api/portal/payments",
+            {"amount_rupees": 0, "method": "REAL_CARD", "description": "Invalid entry"},
+            token=first_token,
+        )
+        self.assertEqual(status, 400)
+
+        # The built-in sample customer has fictional profile, payment, and insurance data.
+        demo_status, demo = self._login("demo", "demo12345")
+        self.assertEqual(demo_status, 200)
+        self.assertEqual(demo["role"], "customer")
+        status, demo_payments = http_json(self.base_url, "GET", "/api/portal/payments", token=demo["token"])
+        self.assertEqual(status, 200)
+        self.assertEqual(len(demo_payments["payments"]), 1)
+        status, demo_policies = http_json(self.base_url, "GET", "/api/portal/insurance", token=demo["token"])
+        self.assertEqual(status, 200)
+        self.assertEqual(len(demo_policies["policies"]), 1)
+
+        for asset in ("account.html", "account.css", "account.js"):
+            with urlopen(f"{self.base_url}/{asset}", timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get_content_type(), {
+                    "account.html": "text/html",
+                    "account.css": "text/css",
+                    "account.js": "text/javascript",
+                }[asset])
+                content = response.read().decode("utf-8")
+                if asset == "account.html":
+                    page = content
+        self.assertIn("Create account", page)
+
     def test_full_parking_lifecycle_persistence_and_sync(self) -> None:
         status, login_data = self._login()
         self.assertEqual(status, 200)

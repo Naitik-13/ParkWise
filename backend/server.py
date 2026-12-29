@@ -42,6 +42,7 @@ API_OVERVIEW = {
         "public": [
             "GET  /",
             "GET  /api/health",
+            "POST /api/auth/register",
             "POST /api/auth/login",
         ],
         "authenticated_bearer": [
@@ -55,8 +56,25 @@ API_OVERVIEW = {
             "POST /api/vehicles/checkout",
             "GET  /api/history",
             "GET  /api/reports/occupancy[?export=1]",
+            "GET  /api/portal/profile",
+            "POST /api/portal/profile",
+            "GET  /api/portal/payments",
+            "POST /api/portal/payments",
+            "GET  /api/portal/insurance",
+            "POST /api/portal/insurance",
         ],
     },
+}
+
+STATIC_FILES = {
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/account.html": ("account.html", "text/html; charset=utf-8"),
+    "/portal": ("account.html", "text/html; charset=utf-8"),
+    "/portal/": ("account.html", "text/html; charset=utf-8"),
+    "/account.css": ("account.css", "text/css; charset=utf-8"),
+    "/account.js": ("account.js", "text/javascript; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
 }
 
 
@@ -102,6 +120,21 @@ class ParkWiseRequestHandler(BaseHTTPRequestHandler):
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self._set_common_headers()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_static(self, filename: str, content_type: str) -> None:
+        path = PROJECT_ROOT / "web" / filename
+        try:
+            body = path.read_bytes()
+        except OSError:
+            self._send_error_json(HTTPStatus.NOT_FOUND, "Portal asset not found.", "NOT_FOUND")
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
         self._set_common_headers()
         self.end_headers()
         self.wfile.write(body)
@@ -156,6 +189,18 @@ class ParkWiseRequestHandler(BaseHTTPRequestHandler):
         session = self.server.db.authenticate_token(token)
         return token, session
 
+    def _require_admin(self) -> tuple[str, dict[str, Any]]:
+        token, session = self._require_auth()
+        if session.get("role") != "admin":
+            raise ParkWiseError("This route is available to administrators only.", 403, "FORBIDDEN")
+        return token, session
+
+    def _require_customer(self) -> tuple[str, dict[str, Any]]:
+        token, session = self._require_auth()
+        if session.get("role") != "customer":
+            raise ParkWiseError("Sign in to a customer account to open this portal.", 403, "FORBIDDEN")
+        return token, session
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(HTTPStatus.NO_CONTENT)
         self._set_common_headers()
@@ -167,6 +212,11 @@ class ParkWiseRequestHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         try:
+            if path in STATIC_FILES:
+                filename, content_type = STATIC_FILES[path]
+                self._send_static(filename, content_type)
+                return
+
             if path == "/":
                 self._send_json(HTTPStatus.OK, API_OVERVIEW)
                 return
@@ -180,18 +230,33 @@ class ParkWiseRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, session)
                 return
 
+            if path == "/api/portal/profile":
+                _, session = self._require_customer()
+                self._send_json(HTTPStatus.OK, self.server.db.get_customer_profile(session["customer_id"]))
+                return
+
+            if path == "/api/portal/payments":
+                _, session = self._require_customer()
+                self._send_json(HTTPStatus.OK, self.server.db.get_customer_payments(session["customer_id"]))
+                return
+
+            if path == "/api/portal/insurance":
+                _, session = self._require_customer()
+                self._send_json(HTTPStatus.OK, self.server.db.get_customer_insurance(session["customer_id"]))
+                return
+
             if path == "/api/slots":
-                self._require_auth()
+                self._require_admin()
                 self._send_json(HTTPStatus.OK, self.server.db.get_slots_map())
                 return
 
             if path == "/api/slots/status":
-                self._require_auth()
+                self._require_admin()
                 self._send_json(HTTPStatus.OK, self.server.db.get_slots_status())
                 return
 
             if path == "/api/vehicles/search":
-                self._require_auth()
+                self._require_admin()
                 reg_values = query.get("reg")
                 if not reg_values or not reg_values[0].strip():
                     raise ParkWiseError("Query parameter 'reg' is required.", 400, "MISSING_PARAM")
@@ -200,7 +265,7 @@ class ParkWiseRequestHandler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/tickets/"):
-                self._require_auth()
+                self._require_admin()
                 identifier = unquote(path[len("/api/tickets/") :])
                 if not identifier or "/" in identifier:
                     raise ParkWiseError("Invalid ticket identifier.", 400, "INVALID_PARAM")
@@ -209,12 +274,12 @@ class ParkWiseRequestHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/history":
-                self._require_auth()
+                self._require_admin()
                 self._send_json(HTTPStatus.OK, self.server.db.get_history())
                 return
 
             if path == "/api/reports/occupancy":
-                self._require_auth()
+                self._require_admin()
                 should_export = query.get("export", ["0"])[0] in ("1", "true", "yes")
                 export_path = self.server.report_path if should_export else None
                 self._send_json(HTTPStatus.OK, self.server.db.get_occupancy_report(export_path))
@@ -235,6 +300,18 @@ class ParkWiseRequestHandler(BaseHTTPRequestHandler):
         path = parsed.path.rstrip("/") or "/"
 
         try:
+            if path == "/api/auth/register":
+                body = self._read_json_body()
+                result = self.server.db.register_customer(
+                    username=body.get("username"),
+                    password=body.get("password"),
+                    full_name=body.get("full_name"),
+                    email=body.get("email"),
+                    phone=body.get("phone", ""),
+                )
+                self._send_json(HTTPStatus.CREATED, result)
+                return
+
             if path == "/api/auth/login":
                 body = self._read_json_body()
                 result = self.server.db.login(body.get("username"), body.get("password"))
@@ -247,8 +324,46 @@ class ParkWiseRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, {"message": "Logged out successfully."})
                 return
 
+            if path == "/api/portal/profile":
+                _, session = self._require_customer()
+                body = self._read_json_body()
+                profile = self.server.db.update_customer_profile(
+                    session["customer_id"],
+                    full_name=body.get("full_name"),
+                    email=body.get("email"),
+                    phone=body.get("phone", ""),
+                )
+                self._send_json(HTTPStatus.OK, profile)
+                return
+
+            if path == "/api/portal/payments":
+                _, session = self._require_customer()
+                body = self._read_json_body()
+                payment = self.server.db.create_customer_payment(
+                    session["customer_id"],
+                    amount_rupees=body.get("amount_rupees"),
+                    method=body.get("method"),
+                    description=body.get("description"),
+                )
+                self._send_json(HTTPStatus.CREATED, payment)
+                return
+
+            if path == "/api/portal/insurance":
+                _, session = self._require_customer()
+                body = self._read_json_body()
+                policy = self.server.db.create_customer_insurance(
+                    session["customer_id"],
+                    provider=body.get("provider"),
+                    plan_name=body.get("plan_name"),
+                    reg_no=body.get("reg_no"),
+                    renewal_date=body.get("renewal_date"),
+                    premium_rupees=body.get("premium_rupees"),
+                )
+                self._send_json(HTTPStatus.CREATED, policy)
+                return
+
             if path == "/api/vehicles/park":
-                self._require_auth()
+                self._require_admin()
                 body = self._read_json_body()
                 ticket = self.server.db.park_vehicle(
                     vehicle_type=body.get("vehicle_type"),
@@ -259,7 +374,7 @@ class ParkWiseRequestHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/vehicles/checkout":
-                self._require_auth()
+                self._require_admin()
                 body = self._read_json_body()
                 billing_mode = body.get("billing_mode", "auto")
                 manual_hours = body.get("hours")

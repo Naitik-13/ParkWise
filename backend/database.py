@@ -8,7 +8,7 @@ state changes execute inside explicit BEGIN IMMEDIATE transactions.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime, timedelta
 import hashlib
 import hmac
 import os
@@ -42,8 +42,13 @@ PBKDF2_ITERATIONS = 200_000
 
 DEFAULT_ADMIN_USERNAME = "admin"
 DEFAULT_ADMIN_PASSWORD = os.environ.get("PARKWISE_ADMIN_PASSWORD", "park123")
+DEFAULT_DEMO_CUSTOMER_USERNAME = "demo"
+DEFAULT_DEMO_CUSTOMER_PASSWORD = os.environ.get("PARKWISE_DEMO_CUSTOMER_PASSWORD", "demo12345")
 
 REG_PATTERN = re.compile(r"^[A-Z0-9-]{4,19}$")
+CUSTOMER_USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+PHONE_PATTERN = re.compile(r"^\+?[0-9 ()-]{7,20}$")
 _DUMMY_PASSWORD_HASH: str | None = None
 
 
@@ -135,6 +140,61 @@ def normalize_owner_name(raw: Any) -> str:
     if "|" in name:
         raise ParkWiseError("The '|' character is not allowed in owner name.")
     return name
+
+
+def normalize_customer_username(raw: Any) -> str:
+    if not isinstance(raw, str):
+        raise ParkWiseError("Username must be a string.", 400, "INVALID_INPUT")
+    username = raw.strip().lower()
+    if not CUSTOMER_USERNAME_PATTERN.fullmatch(username):
+        raise ParkWiseError(
+            "Username must be 3–32 characters using letters, numbers, '.', '_' or '-'.",
+            400,
+            "INVALID_INPUT",
+        )
+    return username
+
+
+def normalize_profile_name(raw: Any) -> str:
+    if not isinstance(raw, str):
+        raise ParkWiseError("Full name must be a string.", 400, "INVALID_INPUT")
+    name = " ".join(raw.split())
+    if len(name) < 2 or len(name) > 80 or any(ord(char) < 32 for char in name):
+        raise ParkWiseError("Full name must be between 2 and 80 characters.", 400, "INVALID_INPUT")
+    return name
+
+
+def normalize_email(raw: Any) -> str:
+    if not isinstance(raw, str):
+        raise ParkWiseError("Email must be a string.", 400, "INVALID_INPUT")
+    email = raw.strip().lower()
+    if len(email) > 254 or not EMAIL_PATTERN.fullmatch(email):
+        raise ParkWiseError("Enter a valid email address.", 400, "INVALID_INPUT")
+    return email
+
+
+def normalize_phone(raw: Any) -> str:
+    if raw is None or raw == "":
+        return ""
+    if not isinstance(raw, str):
+        raise ParkWiseError("Phone must be a string.", 400, "INVALID_INPUT")
+    phone = " ".join(raw.split())
+    if not PHONE_PATTERN.fullmatch(phone):
+        raise ParkWiseError("Phone must contain 7–20 digits or common phone punctuation.", 400, "INVALID_INPUT")
+    return phone
+
+
+def normalize_portal_text(raw: Any, label: str, minimum: int = 2, maximum: int = 80) -> str:
+    if not isinstance(raw, str):
+        raise ParkWiseError(f"{label} must be a string.", 400, "INVALID_INPUT")
+    value = " ".join(raw.split())
+    if not minimum <= len(value) <= maximum:
+        raise ParkWiseError(
+            f"{label} must be between {minimum} and {maximum} characters.",
+            400,
+            "INVALID_INPUT",
+        )
+    return value
 
 
 def normalize_vehicle_type(raw: Any) -> str:
@@ -256,8 +316,53 @@ class ParkWiseDB:
                     (DEFAULT_ADMIN_USERNAME, hash_password(DEFAULT_ADMIN_PASSWORD), now),
                 )
 
+            demo_customer = conn.execute(
+                "SELECT id FROM customer_accounts WHERE username = ?",
+                (DEFAULT_DEMO_CUSTOMER_USERNAME,),
+            ).fetchone()
+            if demo_customer is None:
+                conn.execute(
+                    """
+                    INSERT INTO customer_accounts
+                        (username, password_hash, full_name, email, phone, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        DEFAULT_DEMO_CUSTOMER_USERNAME,
+                        hash_password(DEFAULT_DEMO_CUSTOMER_PASSWORD),
+                        "Demo Customer",
+                        "demo@example.test",
+                        "000-000-0000",
+                        now,
+                    ),
+                )
+                demo_customer = conn.execute(
+                    "SELECT id FROM customer_accounts WHERE username = ?",
+                    (DEFAULT_DEMO_CUSTOMER_USERNAME,),
+                ).fetchone()
+
+            demo_customer_id = int(demo_customer["id"])
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO payment_records
+                    (customer_id, reference_code, amount_rupees, method, description, status, created_at)
+                VALUES (?, 'DEMO-PAY-001', 90, 'UPI_DEMO', 'Sample parking receipt · PW-1001', 'SIMULATED', ?)
+                """,
+                (demo_customer_id, now - 86400),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO insurance_policies
+                    (customer_id, policy_number, provider, plan_name, reg_no, renewal_date, premium_rupees, created_at)
+                VALUES (?, 'PW-INS-DEMO-001', 'ParkWise Demo Assurance', 'Sample comprehensive cover',
+                        'MH12AB1234', ?, 2400, ?)
+                """,
+                (demo_customer_id, (date.today() + timedelta(days=120)).isoformat(), now),
+            )
+
             # Prune expired sessions on startup.
             conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+            conn.execute("DELETE FROM customer_sessions WHERE expires_at <= ?", (now,))
             conn.execute("COMMIT;")
         except Exception:
             if conn.in_transaction:
@@ -313,31 +418,44 @@ class ParkWiseDB:
 
         with self._write_tx() as conn:
             conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+            conn.execute("DELETE FROM customer_sessions WHERE expires_at <= ?", (now,))
             admin = conn.execute(
                 "SELECT * FROM admins WHERE username = ?",
                 (user,),
             ).fetchone()
+            customer = None
+            account = admin
+            role = "admin"
+            if account is None:
+                customer = conn.execute(
+                    "SELECT * FROM customer_accounts WHERE username = ?",
+                    (user.lower(),),
+                ).fetchone()
+                account = customer
+                role = "customer"
 
-            if admin is None:
+            if account is None:
                 # Perform dummy hash verification to reduce username timing leaks.
                 verify_password(password, _get_dummy_password_hash())
                 auth_error = ParkWiseError(
                     "Invalid username or password.", 401, "INVALID_CREDENTIALS"
                 )
-            elif admin["locked_until"] is not None and int(admin["locked_until"]) > now:
-                remaining = int(admin["locked_until"]) - now
+            elif account["locked_until"] is not None and int(account["locked_until"]) > now:
+                remaining = int(account["locked_until"]) - now
                 auth_error = ParkWiseError(
                     f"Account temporarily locked after {MAX_LOGIN_ATTEMPTS} failed attempts. "
                     f"Try again in {remaining} second(s).",
                     423,
                     "ACCOUNT_LOCKED",
                 )
-            elif not verify_password(password, admin["password_hash"]):
-                attempts = int(admin["failed_attempts"]) + 1
+            elif not verify_password(password, account["password_hash"]):
+                account_id = int(account["id"])
+                attempts = int(account["failed_attempts"]) + 1
+                table = "admins" if role == "admin" else "customer_accounts"
                 if attempts >= MAX_LOGIN_ATTEMPTS:
                     conn.execute(
-                        "UPDATE admins SET failed_attempts = 0, locked_until = ? WHERE id = ?",
-                        (now + LOCKOUT_SECONDS, int(admin["id"])),
+                        f"UPDATE {table} SET failed_attempts = 0, locked_until = ? WHERE id = ?",
+                        (now + LOCKOUT_SECONDS, account_id),
                     )
                     auth_error = ParkWiseError(
                         f"Too many failed attempts. Account locked for {LOCKOUT_SECONDS} seconds.",
@@ -346,8 +464,8 @@ class ParkWiseDB:
                     )
                 else:
                     conn.execute(
-                        "UPDATE admins SET failed_attempts = ?, locked_until = NULL WHERE id = ?",
-                        (attempts, int(admin["id"])),
+                        f"UPDATE {table} SET failed_attempts = ?, locked_until = NULL WHERE id = ?",
+                        (attempts, account_id),
                     )
                     remaining_attempts = MAX_LOGIN_ATTEMPTS - attempts
                     auth_error = ParkWiseError(
@@ -358,23 +476,31 @@ class ParkWiseDB:
             else:
                 raw_token = secrets.token_urlsafe(32)
                 expires_at = now + SESSION_TTL_SECONDS
+                account_id = int(account["id"])
+                table = "admins" if role == "admin" else "customer_accounts"
+                session_table = "sessions" if role == "admin" else "customer_sessions"
+                id_column = "admin_id" if role == "admin" else "customer_id"
+                conn.execute(f"UPDATE {table} SET failed_attempts = 0, locked_until = NULL WHERE id = ?", (account_id,))
                 conn.execute(
-                    "UPDATE admins SET failed_attempts = 0, locked_until = NULL WHERE id = ?",
-                    (int(admin["id"]),),
-                )
-                conn.execute(
-                    """
-                    INSERT INTO sessions (token_hash, admin_id, created_at, expires_at)
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (hash_token(raw_token), int(admin["id"]), now, expires_at),
+                    f"INSERT INTO {session_table} (token_hash, {id_column}, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                    (hash_token(raw_token), account_id, now, expires_at),
                 )
                 result = {
                     "token": raw_token,
-                    "username": admin["username"],
+                    "username": account["username"],
+                    "role": role,
                     "expires_at": expires_at,
                     "expires_at_formatted": format_timestamp(expires_at),
                 }
+                if role == "customer":
+                    result.update(
+                        {
+                            "customer_id": account_id,
+                            "full_name": account["full_name"],
+                            "email": account["email"],
+                            "phone": account["phone"],
+                        }
+                    )
 
         if auth_error is not None:
             raise auth_error
@@ -386,7 +512,7 @@ class ParkWiseDB:
             raise ParkWiseError("Authentication token is required.", 401, "UNAUTHORIZED")
         now = int(time.time())
         with self._read_conn() as conn:
-            row = conn.execute(
+            admin = conn.execute(
                 """
                 SELECT a.id, a.username, s.expires_at
                 FROM sessions s
@@ -395,13 +521,34 @@ class ParkWiseDB:
                 """,
                 (hash_token(token), now),
             ).fetchone()
-        if row is None:
+            if admin is not None:
+                return {
+                    "admin_id": int(admin["id"]),
+                    "username": admin["username"],
+                    "role": "admin",
+                    "expires_at": int(admin["expires_at"]),
+                    "expires_at_formatted": format_timestamp(int(admin["expires_at"])),
+                }
+            customer = conn.execute(
+                """
+                SELECT c.id, c.username, c.full_name, c.email, c.phone, s.expires_at
+                FROM customer_sessions s
+                JOIN customer_accounts c ON c.id = s.customer_id
+                WHERE s.token_hash = ? AND s.expires_at > ?
+                """,
+                (hash_token(token), now),
+            ).fetchone()
+        if customer is None:
             raise ParkWiseError("Invalid or expired session token.", 401, "UNAUTHORIZED")
         return {
-            "admin_id": int(row["id"]),
-            "username": row["username"],
-            "expires_at": int(row["expires_at"]),
-            "expires_at_formatted": format_timestamp(int(row["expires_at"])),
+            "customer_id": int(customer["id"]),
+            "username": customer["username"],
+            "full_name": customer["full_name"],
+            "email": customer["email"],
+            "phone": customer["phone"],
+            "role": "customer",
+            "expires_at": int(customer["expires_at"]),
+            "expires_at_formatted": format_timestamp(int(customer["expires_at"])),
         }
 
     def logout(self, token: str) -> None:
@@ -409,6 +556,225 @@ class ParkWiseDB:
             return
         with self._write_tx() as conn:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (hash_token(token),))
+            conn.execute("DELETE FROM customer_sessions WHERE token_hash = ?", (hash_token(token),))
+
+    def register_customer(
+        self,
+        username: Any,
+        password: Any,
+        full_name: Any,
+        email: Any,
+        phone: Any = "",
+    ) -> dict[str, Any]:
+        clean_username = normalize_customer_username(username)
+        clean_name = normalize_profile_name(full_name)
+        clean_email = normalize_email(email)
+        clean_phone = normalize_phone(phone)
+        if not isinstance(password, str) or not 8 <= len(password) <= 128:
+            raise ParkWiseError("Password must be between 8 and 128 characters.", 400, "INVALID_INPUT")
+
+        now = int(time.time())
+        raw_token = secrets.token_urlsafe(32)
+        expires_at = now + SESSION_TTL_SECONDS
+        try:
+            with self._write_tx() as conn:
+                reserved_admin = conn.execute(
+                    "SELECT 1 FROM admins WHERE username = ?", (clean_username,)
+                ).fetchone()
+                if reserved_admin is not None:
+                    raise ParkWiseError("That username is already in use.", 409, "USERNAME_TAKEN")
+                cursor = conn.execute(
+                    """
+                    INSERT INTO customer_accounts
+                        (username, password_hash, full_name, email, phone, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (clean_username, hash_password(password), clean_name, clean_email, clean_phone, now),
+                )
+                customer_id = int(cursor.lastrowid)
+                conn.execute(
+                    """
+                    INSERT INTO customer_sessions (token_hash, customer_id, created_at, expires_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (hash_token(raw_token), customer_id, now, expires_at),
+                )
+        except sqlite3.IntegrityError as exc:
+            message = "That username is already in use." if "username" in str(exc).lower() else "That email is already in use."
+            code = "USERNAME_TAKEN" if "username" in str(exc).lower() else "EMAIL_TAKEN"
+            raise ParkWiseError(message, 409, code) from exc
+
+        return {
+            "token": raw_token,
+            "customer_id": customer_id,
+            "username": clean_username,
+            "full_name": clean_name,
+            "email": clean_email,
+            "phone": clean_phone,
+            "role": "customer",
+            "expires_at": expires_at,
+            "expires_at_formatted": format_timestamp(expires_at),
+        }
+
+    def get_customer_profile(self, customer_id: int) -> dict[str, Any]:
+        with self._read_conn() as conn:
+            row = conn.execute(
+                "SELECT id, username, full_name, email, phone, created_at FROM customer_accounts WHERE id = ?",
+                (customer_id,),
+            ).fetchone()
+        if row is None:
+            raise ParkWiseError("Customer profile not found.", 404, "NOT_FOUND")
+        return {
+            "customer_id": int(row["id"]),
+            "username": row["username"],
+            "full_name": row["full_name"],
+            "email": row["email"],
+            "phone": row["phone"],
+            "created_at": int(row["created_at"]),
+            "created_at_formatted": format_timestamp(int(row["created_at"])),
+        }
+
+    def update_customer_profile(self, customer_id: int, full_name: Any, email: Any, phone: Any = "") -> dict[str, Any]:
+        clean_name = normalize_profile_name(full_name)
+        clean_email = normalize_email(email)
+        clean_phone = normalize_phone(phone)
+        try:
+            with self._write_tx() as conn:
+                cursor = conn.execute(
+                    "UPDATE customer_accounts SET full_name = ?, email = ?, phone = ? WHERE id = ?",
+                    (clean_name, clean_email, clean_phone, customer_id),
+                )
+                if cursor.rowcount != 1:
+                    raise ParkWiseError("Customer profile not found.", 404, "NOT_FOUND")
+        except sqlite3.IntegrityError as exc:
+            raise ParkWiseError("That email is already in use.", 409, "EMAIL_TAKEN") from exc
+        return self.get_customer_profile(customer_id)
+
+    def get_customer_payments(self, customer_id: int) -> dict[str, Any]:
+        with self._read_conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT reference_code, amount_rupees, method, description, status, created_at
+                FROM payment_records WHERE customer_id = ? ORDER BY created_at DESC, id DESC
+                """,
+                (customer_id,),
+            ).fetchall()
+        payments = [
+            {
+                "reference_code": row["reference_code"],
+                "amount_rupees": int(row["amount_rupees"]),
+                "method": row["method"],
+                "description": row["description"],
+                "status": row["status"],
+                "created_at": int(row["created_at"]),
+                "created_at_formatted": format_timestamp(int(row["created_at"])),
+            }
+            for row in rows
+        ]
+        return {"payments": payments, "total_rupees": sum(item["amount_rupees"] for item in payments)}
+
+    def create_customer_payment(
+        self,
+        customer_id: int,
+        amount_rupees: Any,
+        method: Any,
+        description: Any,
+    ) -> dict[str, Any]:
+        if isinstance(amount_rupees, bool) or not isinstance(amount_rupees, int) or not 1 <= amount_rupees <= 10_000_000:
+            raise ParkWiseError("Amount must be a whole number between Rs. 1 and Rs. 10,000,000.", 400, "INVALID_INPUT")
+        if not isinstance(method, str) or method not in {"UPI_DEMO", "CASH_DEMO", "CARD_DEMO"}:
+            raise ParkWiseError("Choose a supported demo payment method.", 400, "INVALID_INPUT")
+        clean_description = normalize_portal_text(description, "Payment description", 3, 100)
+        now = int(time.time())
+        reference = f"DEMO-PAY-{secrets.token_hex(5).upper()}"
+        with self._write_tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO payment_records
+                    (customer_id, reference_code, amount_rupees, method, description, status, created_at)
+                VALUES (?, ?, ?, ?, ?, 'SIMULATED', ?)
+                """,
+                (customer_id, reference, amount_rupees, method, clean_description, now),
+            )
+        return {
+            "reference_code": reference,
+            "amount_rupees": amount_rupees,
+            "method": method,
+            "description": clean_description,
+            "status": "SIMULATED",
+            "created_at": now,
+            "created_at_formatted": format_timestamp(now),
+        }
+
+    def get_customer_insurance(self, customer_id: int) -> dict[str, Any]:
+        with self._read_conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT policy_number, provider, plan_name, reg_no, renewal_date, premium_rupees, created_at
+                FROM insurance_policies WHERE customer_id = ? ORDER BY renewal_date, id
+                """,
+                (customer_id,),
+            ).fetchall()
+        today = date.today().isoformat()
+        policies = [
+            {
+                "policy_number": row["policy_number"],
+                "provider": row["provider"],
+                "plan_name": row["plan_name"],
+                "reg_no": row["reg_no"],
+                "renewal_date": row["renewal_date"],
+                "premium_rupees": int(row["premium_rupees"]),
+                "status": "ACTIVE" if row["renewal_date"] >= today else "EXPIRED",
+                "created_at": int(row["created_at"]),
+                "created_at_formatted": format_timestamp(int(row["created_at"])),
+            }
+            for row in rows
+        ]
+        return {"policies": policies}
+
+    def create_customer_insurance(
+        self,
+        customer_id: int,
+        provider: Any,
+        plan_name: Any,
+        reg_no: Any,
+        renewal_date: Any,
+        premium_rupees: Any,
+    ) -> dict[str, Any]:
+        clean_provider = normalize_portal_text(provider, "Provider", 2, 60)
+        clean_plan = normalize_portal_text(plan_name, "Plan name", 2, 60)
+        clean_reg_no = normalize_reg_no(reg_no)
+        if not isinstance(renewal_date, str):
+            raise ParkWiseError("Renewal date must be an ISO date.", 400, "INVALID_INPUT")
+        try:
+            clean_renewal_date = date.fromisoformat(renewal_date).isoformat()
+        except ValueError as exc:
+            raise ParkWiseError("Renewal date must use YYYY-MM-DD.", 400, "INVALID_INPUT") from exc
+        if isinstance(premium_rupees, bool) or not isinstance(premium_rupees, int) or not 1 <= premium_rupees <= 10_000_000:
+            raise ParkWiseError("Premium must be a whole number between Rs. 1 and Rs. 10,000,000.", 400, "INVALID_INPUT")
+
+        policy_number = f"PW-INS-{secrets.token_hex(4).upper()}"
+        now = int(time.time())
+        with self._write_tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO insurance_policies
+                    (customer_id, policy_number, provider, plan_name, reg_no, renewal_date, premium_rupees, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (customer_id, policy_number, clean_provider, clean_plan, clean_reg_no, clean_renewal_date, premium_rupees, now),
+            )
+        return {
+            "policy_number": policy_number,
+            "provider": clean_provider,
+            "plan_name": clean_plan,
+            "reg_no": clean_reg_no,
+            "renewal_date": clean_renewal_date,
+            "premium_rupees": premium_rupees,
+            "status": "ACTIVE" if clean_renewal_date >= date.today().isoformat() else "EXPIRED",
+            "created_at": now,
+            "created_at_formatted": format_timestamp(now),
+        }
 
     # --- Slots & Parking Operations ---
 

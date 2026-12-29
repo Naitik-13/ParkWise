@@ -35,6 +35,9 @@ erDiagram
     PARKING_SLOTS ||--o{ TICKETS : records
     PARKING_SLOTS o|--o| TICKETS : active_ticket_id
     ADMINS ||--o{ SESSIONS : owns
+    CUSTOMER_ACCOUNTS ||--o{ CUSTOMER_SESSIONS : owns
+    CUSTOMER_ACCOUNTS ||--o{ PAYMENT_RECORDS : owns
+    CUSTOMER_ACCOUNTS ||--o{ INSURANCE_POLICIES : owns
 
     ZONES {
         text code PK "CAR | BIKE"
@@ -80,6 +83,44 @@ erDiagram
         int created_at
         int expires_at
     }
+    CUSTOMER_ACCOUNTS {
+        int id PK
+        text username UK
+        text password_hash "PBKDF2-SHA256"
+        text full_name
+        text email UK
+        text phone
+        int failed_attempts
+        int locked_until
+        int created_at
+    }
+    CUSTOMER_SESSIONS {
+        text token_hash PK "SHA-256"
+        int customer_id FK
+        int created_at
+        int expires_at
+    }
+    PAYMENT_RECORDS {
+        int id PK
+        int customer_id FK
+        text reference_code UK
+        int amount_rupees
+        text method "DEMO only"
+        text description
+        text status "SIMULATED"
+        int created_at
+    }
+    INSURANCE_POLICIES {
+        int id PK
+        int customer_id FK
+        text policy_number UK "generated demo number"
+        text provider
+        text plan_name
+        text reg_no
+        text renewal_date
+        int premium_rupees
+        int created_at
+    }
 ```
 
 ### Database Integrity & Security Features
@@ -90,6 +131,8 @@ erDiagram
 - **Salted password hashing** (`PBKDF2-HMAC-SHA256`, 200,000 iterations) and **SHA-256 hashed session tokens** (raw bearer tokens are never stored in the database).
 - **3-attempt lockout**: 3 consecutive failed logins lock the account for 300 seconds (5 minutes), matching the C99 app's security behavior. Failed attempts commit even when raising `401`/`423` errors.
 - **Atomic `BEGIN IMMEDIATE` transactions** prevent duplicate slot assignment or ticket ID collisions across concurrent requests.
+- **Customer isolation**: portal API queries derive the customer ID from the hashed bearer session; clients cannot request another account's payment or insurance records by changing an ID.
+- **Separate tables** store customer profiles, demo payment entries, and demo insurance policies. No card credentials are collected, and no payment or insurance provider is connected.
 
 ---
 
@@ -107,6 +150,7 @@ By default it listens on `http://127.0.0.1:8000` and initializes `data/parkwise.
 | `PARKWISE_HOST` | `127.0.0.1` | Server bind address |
 | `PARKWISE_PORT` | `8000` | Server TCP port |
 | `PARKWISE_ADMIN_PASSWORD` | `park123` | Initial seeded admin password (used only when `admins` table is empty) |
+| `PARKWISE_DEMO_CUSTOMER_PASSWORD` | `demo12345` | Password for the fictional sample customer account (used only when that account is first created) |
 | `PARKWISE_ALLOWED_ORIGIN` | *(empty)* | Optional CORS origin (e.g., `http://localhost:5173`) |
 
 ---
@@ -118,7 +162,8 @@ By default it listens on `http://127.0.0.1:8000` and initializes `data/parkwise.
 | --- | --- | --- |
 | `GET` | `/` | Lists available API endpoints |
 | `GET` | `/api/health` | Database health check (`status`, `total_slots`, `next_ticket_id`) |
-| `POST` | `/api/auth/login` | Authenticates admin and returns a 24-hour Bearer token |
+| `POST` | `/api/auth/register` | Creates a customer account and starts a 24-hour Bearer session |
+| `POST` | `/api/auth/login` | Authenticates an admin or customer and returns a 24-hour Bearer token |
 
 ### Protected Endpoints (`Authorization: Bearer <token>`)
 | Method | Path | Description |
@@ -133,6 +178,14 @@ By default it listens on `http://127.0.0.1:8000` and initializes `data/parkwise.
 | `POST` | `/api/vehicles/checkout` | Checks out a vehicle (`reg_no`, `billing_mode`: `"auto"` / `"manual"`, optional `hours`) |
 | `GET` | `/api/history` | All completed checkouts + car/bike counts + total revenue |
 | `GET` | `/api/reports/occupancy` | Live occupancy & revenue report (add `?export=1` to write `data/occupancy_report.txt`) |
+| `GET` | `/api/portal/profile` | Fetches the signed-in customer's own profile |
+| `POST` | `/api/portal/profile` | Updates the signed-in customer's own profile |
+| `GET` | `/api/portal/payments` | Fetches only the signed-in customer's demo payment records |
+| `POST` | `/api/portal/payments` | Adds a simulated payment record; no money is moved |
+| `GET` | `/api/portal/insurance` | Fetches only the signed-in customer's demo insurance policies |
+| `POST` | `/api/portal/insurance` | Adds a demo policy record; it does not represent real insurance cover |
+
+The customer portal page is served at `http://127.0.0.1:8000/account.html` when the backend is running. A fictional sample account is seeded for class demonstrations: `demo` / `demo12345`. Create additional accounts using the portal's sign-up tab. Use fictional profile and policy details; the public GitHub Pages site is static and does not provide shared online database storage.
 
 ### Quick PowerShell Example
 

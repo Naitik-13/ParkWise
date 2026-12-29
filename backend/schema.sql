@@ -74,3 +74,55 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS idx_sessions_expires
     ON sessions(expires_at);
+
+-- Customer accounts use separate, account-scoped records for portal data.
+CREATE TABLE IF NOT EXISTS customer_accounts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    username        TEXT NOT NULL UNIQUE,
+    password_hash   TEXT NOT NULL,
+    full_name       TEXT NOT NULL,
+    email           TEXT NOT NULL UNIQUE,
+    phone           TEXT NOT NULL DEFAULT '',
+    failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+    locked_until    INTEGER,
+    created_at      INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS customer_sessions (
+    token_hash  TEXT PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+    created_at  INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_customer_sessions_expires
+    ON customer_sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS payment_records (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id    INTEGER NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+    reference_code TEXT NOT NULL UNIQUE,
+    amount_rupees  INTEGER NOT NULL CHECK (amount_rupees BETWEEN 1 AND 10000000),
+    method         TEXT NOT NULL CHECK (method IN ('UPI_DEMO', 'CASH_DEMO', 'CARD_DEMO')),
+    description    TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'SIMULATED' CHECK (status = 'SIMULATED'),
+    created_at     INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_payment_records_customer_time
+    ON payment_records(customer_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS insurance_policies (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id    INTEGER NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+    policy_number  TEXT NOT NULL UNIQUE,
+    provider       TEXT NOT NULL,
+    plan_name      TEXT NOT NULL,
+    reg_no         TEXT NOT NULL,
+    renewal_date   TEXT NOT NULL,
+    premium_rupees INTEGER NOT NULL CHECK (premium_rupees BETWEEN 1 AND 10000000),
+    created_at     INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_insurance_policies_customer
+    ON insurance_policies(customer_id, renewal_date);

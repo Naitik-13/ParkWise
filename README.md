@@ -3,15 +3,18 @@
 [![CI](https://github.com/Naitik-13/ParkWise/actions/workflows/ci.yml/badge.svg)](https://github.com/Naitik-13/ParkWise/actions/workflows/ci.yml)
 [![Pages](https://github.com/Naitik-13/ParkWise/actions/workflows/pages.yml/badge.svg)](https://naitik-13.github.io/ParkWise/)
 
-**Live Interactive Demo:** https://naitik-13.github.io/ParkWise/ *(Demo login: `admin` / `park123` — runs in browser `localStorage`)*
+**Live Interactive Demo:** https://naitik-13.github.io/ParkWise/ *(Admin demo login: `admin` / `park123` — runs in browser `localStorage`)*
 
 ## Three Parts
 1. **Mandatory College Project (Pure C99):** `include/` + `src/` — structures, functions, pointers, input validation, and file handling (`data/slots.txt`, `data/history.txt`, `data/meta.txt`, `data/occupancy_report.txt`).
-2. **Optional Backend & Database (Python stdlib + SQLite):** `backend/` — REST API server (`http://127.0.0.1:8000`), normalized relational SQLite schema (`data/parkwise.db`), PBKDF2-SHA256 hashed admin login, bearer sessions, and a C-file sync utility.
-3. **Interactive Web Demo (GitHub Pages):** `web/` — static HTML/CSS/JS control panel mirroring every ParkWise feature with zero external dependencies.
+2. **Optional Backend & Database (Python stdlib + SQLite):** `backend/` — REST API server (`http://127.0.0.1:8000`), relational SQLite database (`data/parkwise.db`), admin and customer accounts, hashed passwords, bearer sessions, account-scoped payment/insurance records, and a C-file sync utility.
+3. **Interactive Web Demo (GitHub Pages):** `web/` — static parking dashboard plus a customer portal. The portal uses the local backend when run locally; GitHub Pages does not host shared database or account services.
 
 ## Features
 - **Admin Login** with 3-attempt lockout (`admin` / `park123` demo credentials)
+- **Customer Accounts** with self-sign-up, hashed passwords, persistent sessions, and private profile records
+- **Payment Portal** with account-scoped, simulated payment records (no live charges or card data)
+- **Insurance Portal** with account-scoped demo policy details and renewal tracking (no insurer connection)
 - **Visual Parking Lot Map** showing total, occupied, and available slots
 - **Dedicated Zones**: Car slots `1–14` (Rs. 30/hr) and Bike slots `15–20` (Rs. 15/hr)
 - **Park a Vehicle** with automatic nearest-free-slot allocation & duplicate blocking
@@ -46,6 +49,9 @@ Parkwise/
 │   ├── index.html          # GitHub Pages interactive demo UI
 │   ├── styles.css          # Responsive dashboard styling
 │   └── app.js              # Client-side state & localStorage persistence
+│   ├── account.html        # Customer profile, payment, and insurance portal
+│   ├── account.css         # Customer portal styling
+│   └── account.js          # Customer portal API client
 ├── .github/workflows/
 │   ├── ci.yml              # Builds/smoke-tests C99 app + runs Python backend tests
 │   └── pages.yml           # Deploys web/ to GitHub Pages
@@ -75,6 +81,9 @@ Requires Python 3 (no `pip install` needed):
 # Start REST API server on http://127.0.0.1:8000 (auto-creates data/parkwise.db)
 python backend/server.py
 
+# Open the customer portal in a browser:
+# http://127.0.0.1:8000/account.html
+
 # Run backend & database test suite
 python -m unittest backend.test_backend -v
 
@@ -82,6 +91,13 @@ python -m unittest backend.test_backend -v
 python backend/sync_c_data.py import
 python backend/sync_c_data.py export
 ```
+
+The backend seeds a fictional customer account for a quick portal walkthrough:
+
+- **Username:** `demo`
+- **Password:** `demo12345`
+
+You can also create separate customer accounts from the portal. Each account sees only its own profile, payment records, and insurance policies. Payment and insurance entries are classroom demo records; do not enter real card, bank, or policy information. GitHub Pages remains a static demo. Shared online accounts require a separately hosted backend and database.
 
 ## Default Demo Login
 - **Username:** `admin`

@@ -358,6 +358,12 @@ code {
   text-decoration: underline;
 }
 
+.login-footer a + a {
+  display: block;
+  margin-top: 9px;
+  color: #8ce6c4;
+}
+
 /* =====================================================
    APP SHELL & TOPBAR
    ===================================================== */

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#06090f">
+  <meta name="description" content="ParkWise customer account, payment history, and vehicle insurance demo portal.">
+  <title>Customer Portal · ParkWise</title>
+  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="account.css">
+</head>
+<body class="account-page">
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <header class="account-topbar">
+    <a class="account-brand" href="index.html" aria-label="ParkWise home">
+      <span class="brand-mark" aria-hidden="true">PW</span>
+      <span class="account-brand-copy"><strong>ParkWise</strong><small>Customer portal</small></span>
+    </a>
+    <div class="topbar-right">
+      <span class="account-mode-chip"><span class="pulse-dot"></span> CLASSROOM DEMO</span>
+      <button id="portal-logout" type="button" class="btn btn-outline btn-sm hidden">Sign out</button>
+    </div>
+  </header>
+
+  <main class="account-main">
+    <section id="account-auth" class="account-auth-shell">
+      <div class="account-intro">
+        <span class="overview-eyebrow"><span class="pulse-dot"></span> YOUR PARKWISE ACCOUNT</span>
+        <h1>Everything for your vehicle, in one place<span class="accent-period">.</span></h1>
+        <p>Manage your profile, review simulated parking payments, and keep demo insurance records together under your own account.</p>
+
+        <div class="account-feature-list">
+          <div><span class="feature-index">01</span><span><strong>Personal profile</strong><small>Details stay connected to your account.</small></span></div>
+          <div><span class="feature-index">02</span><span><strong>Payment history</strong><small>Review and add clearly marked demo records.</small></span></div>
+          <div><span class="feature-index">03</span><span><strong>Insurance records</strong><small>Track vehicle cover and renewal dates.</small></span></div>
+        </div>
+
+        <div class="account-safety-note">
+          <span class="safety-icon" aria-hidden="true">i</span>
+          <p>This is a classroom demo. Use fictional profile details. Payments are simulated; no money is moved and no card numbers are collected.</p>
+        </div>
+      </div>
+
+      <section class="account-auth-card glass-panel" aria-labelledby="auth-title">
+        <div class="account-auth-heading">
+          <div class="auth-symbol" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+            </svg>
+          </div>
+          <div><span class="map-kicker">ACCOUNT ACCESS</span><h2 id="auth-title">Welcome back</h2></div>
+        </div>
+
+        <div class="account-auth-tabs" role="tablist" aria-label="Account access">
+          <button id="auth-tab-login" class="account-auth-tab active" type="button" role="tab" aria-selected="true" aria-controls="portal-login">Sign in</button>
+          <button id="auth-tab-register" class="account-auth-tab" type="button" role="tab" aria-selected="false" aria-controls="portal-register">Create account</button>
+        </div>
+
+        <form id="portal-login" class="account-form" autocomplete="on">
+          <div class="field">
+            <label for="login-username">Username</label>
+            <input id="login-username" name="username" type="text" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          </div>
+          <div id="login-message" class="account-message hidden" role="status"></div>
+          <button class="btn btn-shimmer btn-block" type="submit"><span>Sign in to your portal</span><span aria-hidden="true">→</span></button>
+          <button id="fill-demo-login" class="demo-login-link" type="button">Fill the sample customer login</button>
+        </form>
+
+        <form id="portal-register" class="account-form hidden" autocomplete="on">
+          <div class="field">
+            <label for="register-name">Full name</label>
+            <input id="register-name" name="name" type="text" minlength="2" maxlength="80" autocomplete="name" required>
+          </div>
+          <div class="field">
+            <label for="register-email">Email</label>
+            <input id="register-email" name="email" type="email" maxlength="254" autocomplete="email" required>
+          </div>
+          <div class="field">
+            <label for="register-phone">Phone <span class="optional-label">optional</span></label>
+            <input id="register-phone" name="phone" type="tel" maxlength="20" autocomplete="tel">
+          </div>
+          <div class="field">
+            <label for="register-username">Choose a username</label>
+            <input id="register-username" name="username" type="text" minlength="3" maxlength="32" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="register-password">Create a password</label>
+            <input id="register-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+            <small class="hint">Use at least 8 characters for this demo account.</small>
+          </div>
+          <div id="register-message" class="account-message hidden" role="status"></div>
+          <button class="btn btn-shimmer btn-block" type="submit"><span>Create your account</span><span aria-hidden="true">→</span></button>
+        </form>
+
+        <a class="back-to-dashboard" href="index.html">← Return to the parking dashboard</a>
+      </section>
+    </section>
+
+    <section id="account-portal" class="account-portal hidden" aria-label="Your customer account">
+      <div class="portal-welcome">
+        <div>
+          <span class="overview-eyebrow"><span class="pulse-dot"></span> PRIVATE ACCOUNT OVERVIEW</span>
+          <h1>Welcome, <span id="portal-welcome-name">Customer</span><span class="accent-period">.</span></h1>
+          <p>Your profile, payment records, and insurance policies are stored separately for this account.</p>
+        </div>
+        <div class="portal-user-badge"><span id="portal-avatar" class="portal-avatar">C</span><span><strong id="portal-username">customer</strong><small>Customer account</small></span></div>
+      </div>
+
+      <div class="portal-demo-banner" role="note"><strong>DEMO ENVIRONMENT</strong><span>Use fictional details only. Payment entries are simulated and do not charge an account.</span></div>
+
+      <section class="portal-metrics" aria-label="Account summary">
+        <article class="portal-metric glass-panel"><span class="metric-label">PAYMENT RECORDS</span><strong id="metric-payments">0</strong><span id="metric-payments-note">No records yet</span></article>
+        <article class="portal-metric glass-panel"><span class="metric-label">SIMULATED TOTAL</span><strong id="metric-total">Rs. 0</strong><span>Demo entries only</span></article>
+        <article class="portal-metric glass-panel"><span class="metric-label">INSURANCE POLICIES</span><strong id="metric-policies">0</strong><span id="metric-policies-note">No policies yet</span></article>
+      </section>
+
+      <nav class="account-nav" aria-label="Customer portal sections">
+        <button class="account-nav-button active" type="button" data-portal-view="profile">Personal details</button>
+        <button class="account-nav-button" type="button" data-portal-view="payments">Payments</button>
+        <button class="account-nav-button" type="button" data-portal-view="insurance">Insurance</button>
+      </nav>
+
+      <section id="portal-view-profile" class="portal-view active">
+        <div class="portal-panel glass-panel">
+          <div class="portal-panel-heading"><div><span class="map-kicker">ACCOUNT INFORMATION</span><h2>Personal details</h2><p>These details belong to your signed-in demo account.</p></div><span class="private-chip">ACCOUNT ONLY</span></div>
+          <form id="profile-form" class="profile-form">
+            <div class="field"><label for="profile-username">Username</label><input id="profile-username" type="text" readonly></div>
+            <div class="field"><label for="profile-name">Full name</label><input id="profile-name" type="text" minlength="2" maxlength="80" required></div>
+            <div class="field"><label for="profile-email">Email</label><input id="profile-email" type="email" maxlength="254" required></div>
+            <div class="field"><label for="profile-phone">Phone <span class="optional-label">optional</span></label><input id="profile-phone" type="tel" maxlength="20"></div>
+            <div class="profile-form-footer"><span id="profile-message" class="account-inline-message" role="status"></span><button class="btn btn-shimmer btn-sm" type="submit">Save profile</button></div>
+          </form>
+        </div>
+      </section>
+
+      <section id="portal-view-payments" class="portal-view">
+        <div class="portal-panel glass-panel">
+          <div class="portal-panel-heading"><div><span class="map-kicker">PAYMENT PORTAL</span><h2>Payment activity</h2><p>Review simulated receipts and add a demo payment entry.</p></div><span class="private-chip">NO REAL CHARGES</span></div>
+          <div class="portal-safety-callout"><strong>Simulation only</strong><span>No payment provider is connected. Do not enter card, bank, or UPI credentials.</span></div>
+          <form id="payment-form" class="portal-entry-form">
+            <div class="field"><label for="payment-amount">Amount (Rs.)</label><input id="payment-amount" type="number" min="1" max="10000000" step="1" required></div>
+            <div class="field"><label for="payment-method">Demo method</label><select id="payment-method"><option value="UPI_DEMO">UPI · demo</option><option value="CASH_DEMO">Cash · demo</option><option value="CARD_DEMO">Card · demo (no details collected)</option></select></div>
+            <div class="field payment-description-field"><label for="payment-description">What is this for?</label><input id="payment-description" type="text" minlength="3" maxlength="100" placeholder="e.g., Parking ticket PW-1001" required></div>
+            <button class="btn btn-shimmer btn-sm" type="submit">Add demo record</button>
+          </form>
+          <div id="payment-message" class="account-inline-message" role="status"></div>
+          <div id="payment-list" class="portal-record-list" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="portal-view-insurance" class="portal-view">
+        <div class="portal-panel glass-panel">
+          <div class="portal-panel-heading"><div><span class="map-kicker">INSURANCE PORTAL</span><h2>Vehicle cover</h2><p>Keep demonstration policy details and renewal dates with your account.</p></div><span class="private-chip">DEMO RECORDS</span></div>
+          <div class="portal-safety-callout"><strong>No insurer connection</strong><span>These records are examples for the project and do not provide or verify insurance cover.</span></div>
+          <form id="insurance-form" class="portal-entry-form insurance-entry-form">
+            <div class="field"><label for="insurance-provider">Provider name</label><input id="insurance-provider" type="text" maxlength="60" required></div>
+            <div class="field"><label for="insurance-plan">Plan name</label><input id="insurance-plan" type="text" maxlength="60" required></div>
+            <div class="field"><label for="insurance-reg">Vehicle registration</label><input id="insurance-reg" type="text" minlength="4" maxlength="19" required></div>
+            <div class="field"><label for="insurance-renewal">Renewal date</label><input id="insurance-renewal" type="date" required></div>
+            <div class="field"><label for="insurance-premium">Sample premium (Rs.)</label><input id="insurance-premium" type="number" min="1" max="10000000" step="1" required></div>
+            <button class="btn btn-shimmer btn-sm" type="submit">Save demo policy</button>
+          </form>
+          <div id="insurance-message" class="account-inline-message" role="status"></div>
+          <div id="insurance-list" class="portal-record-list" aria-live="polite"></div>
+        </div>
+      </section>
+    </section>
+
+    <p class="account-footer">ParkWise · Class project demo · Customer data is stored in the local SQLite database when the backend is running.</p>
+  </main>
+
+  <script src="account.js"></script>
+</body>
+</html>
