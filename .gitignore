@@ -1,0 +1,13 @@
+# Compiled executable and object files
+parkwise.exe
+parkwise
+*.o
+*.out
+
+# Runtime data generated during testing
+data/*.txt
+
+# IDE / OS files
+.vscode/
+Thumbs.db
+.DS_Store
